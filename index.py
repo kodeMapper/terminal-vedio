@@ -4,6 +4,8 @@ import time
 import numpy as np
 import pygame
 import threading
+import sys
+import shutil
 
 def convert_frame_to_ascii(frame, width=80):
     """
@@ -45,7 +47,7 @@ def play_audio(audio_path):
     except pygame.error as e:
         print(f"Error playing audio: {e}")
 
-def play_video_in_terminal(video_path, width=80, fps=30, audio_path=None):
+def play_video_in_terminal(video_path, width=None, fps=30, audio_path=None):
     """
     Play a video in the terminal using ASCII characters with optional audio
     """
@@ -63,6 +65,20 @@ def play_video_in_terminal(video_path, width=80, fps=30, audio_path=None):
         print(f"Warning: Audio file '{audio_path}' not found.")
     
     cap = cv2.VideoCapture(video_path)
+
+    if width is None:
+        terminal_width, terminal_height = shutil.get_terminal_size()
+        video_width = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
+        video_height = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+        
+        if video_width > 0 and video_height > 0:
+            aspect_ratio = video_height / video_width
+            # Calculate max width based on terminal height (considering 0.5 char aspect ratio)
+            # h = w * aspect_ratio * 0.5  =>  w = h / (aspect_ratio * 0.5)
+            max_width_by_height = (terminal_height - 1) / (aspect_ratio * 0.5)
+            width = int(min(terminal_width, max_width_by_height))
+        else:
+            width = 80
 
     video_fps = cap.get(cv2.CAP_PROP_FPS)
     frame_delay = 1.0 / video_fps if video_fps > 0 else 1.0 / fps
@@ -92,17 +108,33 @@ def play_video_in_terminal(video_path, width=80, fps=30, audio_path=None):
 
 if __name__ == "__main__":
 
-    video_path = input("Enter the path to the video file: ").strip()
+    if len(sys.argv) > 1:
+        video_path = sys.argv[1]
+    else:
+        video_path = input("Enter the path to the video file: ").strip()
     
-    try:
-        width = int(input("Enter terminal width (default 80): ") or "80")
-    except ValueError:
-        width = 80
+    if len(sys.argv) > 2:
+        try:
+            width = int(sys.argv[2])
+        except ValueError:
+            width = None
+    else:
+        try:
+            user_input = input("Enter terminal width (default: auto-fit): ")
+            width = int(user_input) if user_input else None
+        except ValueError:
+            width = None
 
-    try:
-        fps = int(input("Enter FPS (default: use video FPS): ") or "0")
-    except ValueError:
-        fps = 0
+    if len(sys.argv) > 3:
+        try:
+            fps = int(sys.argv[3])
+        except ValueError:
+            fps = 0
+    else:
+        try:
+            fps = int(input("Enter FPS (default: use video FPS): ") or "0")
+        except ValueError:
+            fps = 0
     
     # Use the audio.mp3 file in the same directory
     script_dir = os.path.dirname(os.path.abspath(__file__))
